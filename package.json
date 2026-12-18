@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "description": "Official AI-first product website for autoe2e — WeChat Mini Program E2E regression & replay starter",
-  "homepage": "https://open-onion.github.io/autoe2e-website/",
+  "homepage": "https://autoe2e.github.io/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/open-onion/autoe2e-website.git"
+    "url": "https://github.com/autoe2e/autoe2e.github.io.git"
   },
   "license": "MIT",
   "type": "module",

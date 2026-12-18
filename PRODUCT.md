@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-delegated: Vite + TypeScript + modern vanilla CSS static site deployed via GitHub Actions to GitHub Pages (`https://open-onion.github.io/autoe2e-website/`). Zero unnecessary runtime bloat, instant load, and direct static serving of `/llms.txt` and `/llms-full.txt`.
+delegated: Vite + TypeScript + modern vanilla CSS static site deployed via GitHub Actions to root GitHub Pages (`https://autoe2e.github.io/`). Zero unnecessary runtime bloat, zero subdirectory, instant load, and direct root serving of `/llms.txt` and `/llms-full.txt`.
 
 ## Users
 
@@ -39,7 +39,7 @@ Developers work across macOS/Windows with WeChat DevTools, Node 24.24.0, pnpm 10
 
 - Project name: `autoe2e` (all lowercase).
 - Organization: `open-onion` (`https://github.com/open-onion/autoe2e`).
-- Live Pages URL: `https://open-onion.github.io/autoe2e-website/`.
+- Live Pages URL: `https://autoe2e.github.io/` (project-only root domain, zero subdirectory, hosted at `autoe2e/autoe2e.github.io`).
 - AI-first presentation: serves `/llms.txt` and `/llms-full.txt` at site root, plus one-click copy for AI agent prompt & `llms.txt` URL.
 
 ## Evidence on Hand

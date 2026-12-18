@@ -32,11 +32,66 @@ export interface StepPrimitive {
 
 export const URLS = {
   repo: 'https://github.com/open-onion/autoe2e',
-  websiteRepo: 'https://github.com/open-onion/autoe2e-website',
-  site: 'https://open-onion.github.io/autoe2e-website/',
-  llms: 'https://open-onion.github.io/autoe2e-website/llms.txt',
-  llmsFull: 'https://open-onion.github.io/autoe2e-website/llms-full.txt',
+  websiteRepo: 'https://github.com/autoe2e/autoe2e.github.io',
+  site: 'https://autoe2e.github.io/',
+  llms: 'https://autoe2e.github.io/llms.txt',
+  llmsFull: 'https://autoe2e.github.io/llms-full.txt',
 } as const
+
+export interface AiLoopNode {
+  readonly id: string
+  readonly cmd: string
+  readonly title: Record<Lang, string>
+  readonly detail: Record<Lang, string>
+}
+
+export const AI_LOOP_NODES: readonly AiLoopNode[] = [
+  {
+    id: 'preflight',
+    cmd: 'preflight --json',
+    title: { zh: '环境体检', en: 'Preflight' },
+    detail: {
+      zh: '校验 Node、WEAPP_* 配置、场景与端口 9420',
+      en: 'Verify Node, WEAPP_* config, catalog & port 9420',
+    },
+  },
+  {
+    id: 'inspect',
+    cmd: 'inspect --json',
+    title: { zh: '只读探测', en: 'Inspect' },
+    detail: {
+      zh: '读取路由、精确命中数与 web-view 边界',
+      en: 'Read active route, match counts & web-view count',
+    },
+  },
+  {
+    id: 'author',
+    cmd: 'scenarios/index.ts',
+    title: { zh: '类型编写', en: 'Typed Spec' },
+    detail: {
+      zh: '13 个声明式原语 + env 注入，零凭据入库',
+      en: '13 typed primitives + env secrets, zero PII in git',
+    },
+  },
+  {
+    id: 'check',
+    cmd: 'pnpm check',
+    title: { zh: '离线门禁', en: 'Offline Gate' },
+    detail: {
+      zh: 'TS + oxlint + 99% 覆盖率 + 无界面双轮演示',
+      en: 'TS + oxlint + coverage + 2x headless WeChat demo',
+    },
+  },
+  {
+    id: 'replay',
+    cmd: 'replay --json',
+    title: { zh: '闭环回放', en: 'Replay JSON' },
+    detail: {
+      zh: 'DevTools / 真机单对象 JSON 诊断与自愈',
+      en: 'Simulator / phone single-object JSON & self-heal',
+    },
+  },
+]
 
 export const AI_BOOTSTRAP_PROMPT: Record<Lang, string> = {
   zh: `请先阅读 autoe2e 的 AI 规范索引：
@@ -87,7 +142,8 @@ cd autoe2e
 pnpm install --frozen-lockfile
 pnpm check
 pnpm --silent preflight --json
-pnpm --silent inspect --mode headless --project examples/counter --url /pages/home/index --json`,
+pnpm --silent inspect --mode headless \\
+  --project examples/counter --url /pages/home/index --json`,
   },
   {
     id: 'connect',

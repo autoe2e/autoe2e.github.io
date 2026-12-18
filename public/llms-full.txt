@@ -1,7 +1,7 @@
 # autoe2e — Complete AI Engineering Reference (llms-full.txt)
 
 > **Scope**: Exclusively for **WeChat Mini Programs** (微信小程序专用), built on `@weapp-vite/miniprogram-automator`. Other mini-program platforms have NOT been tested and are intentionally unsupported.
-> **Website**: https://open-onion.github.io/autoe2e-website/
+> **Website**: https://autoe2e.github.io/
 > **Repository**: https://github.com/open-onion/autoe2e
 > **Runtime**: Node.js `^24.22.1 || >=26.12.1` (pinned `24.24.0`), pnpm `10.34.5`, TypeScript `7.x` with native type-stripping (`erasableSyntaxOnly: true`).
 
