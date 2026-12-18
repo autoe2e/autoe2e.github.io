@@ -1,0 +1,36 @@
+# autoe2e
+
+> AI-first, strictly typed, business-isolated E2E regression and scenario replay starter exclusively for **WeChat Mini Programs** (`@weapp-vite/miniprogram-automator`). Other mini-program platforms (Alipay, Douyin, Baidu, etc.) are untested and intentionally excluded.
+
+- Website: https://open-onion.github.io/autoe2e-website/
+- Repository: https://github.com/open-onion/autoe2e
+- Full AI Reference: [llms-full.txt](llms-full.txt) (online: https://open-onion.github.io/autoe2e-website/llms-full.txt)
+
+## AI-First Quick Loop
+Run from repository root with Node `24.24.0` and pnpm `10.34.5`:
+1. `pnpm --silent preflight --json` — Check Node version, `WEAPP_*` config, scenario catalog validity, DevTools CLI, and local automation port (`ws://127.0.0.1:9420`).
+2. `pnpm --silent inspect --url /pages/home/index --json` — Read-only probe returning `{ path, queryKeys, webViewCount, elements: [{ selector, total, samples: [{ text, count }] }] }`. Use `--mode headless --project examples/counter` offline.
+3. `pnpm --silent scenarios --json` — List registered scenarios, tags, step counts, and `requiredEnv` names without connecting to DevTools.
+4. Author static typed `Scenario` entries in `scenarios/index.ts`.
+5. `pnpm format && pnpm check` — Offline gate: `tsc --noEmit`, `oxlint --type-aware --deny-warnings`, `oxfmt --check`, Vitest coverage (`>=95%` lines/stmts/funcs, `>=92%` branches on `src/`), and 2x headless native WeChat demo.
+6. `pnpm --silent test:simulator --case <id> --repeat 2 --json` — Run on WeChat DevTools simulator (or `pnpm test:remote` for QR phone replay) and parse single-object JSON output.
+
+## Documentation
+- [Quickstart & Commands](README.md): 5-minute offline check, DevTools `connect` / `launch`, real phone `remote` / `remote-auto`, and branch isolation.
+- [AI-First Workflow](docs/ai-workflow.md): JSON output contracts, self-healing failure diagnostics (`ambiguous`, `timeout`, `driver`), and prompt templates.
+- [WeChat Pitfalls](docs/wechat-pitfalls.md): Real-world lessons from native + Taro WeChat Mini Program testing (`touristappid`, multi-root pages, 10s `back -> reLaunch`, `wx.showModal` stubbing, `<web-view>` H5 boundaries).
+- [Branching & Isolation](docs/branching.md): Keep `open-onion/autoe2e` `main` / local `scaffold` 100% generic; merge one-way into private business branches; never push business data upstream.
+- [Scenario Contract](docs/scenarios.md): Full `Step` & `Locator` schema (`open`, `push`, `tab`, `back`, `mockWx`, `restoreWx`, `tap`, `input` with `value`|`env`, `route`, `notRoute`, `contains`, `excludes`, `count` with `equals`|`min`/`max`).
+- [Operations Manual](docs/operations.md): Env precedence, exit codes (`0` pass, `1` assertion/step failure, `2` config/env/infra error), `summary.json` v2, and troubleshooting.
+- [Architecture & Review](docs/architecture.md): Unidirectional module boundaries; `src/wechat/session.ts` is the sole production SDK import.
+- [Agent Operating Rules](AGENTS.md): Mandatory quality gates, security rules, and commit discipline for AI coding assistants.
+- [Contributing](CONTRIBUTING.md): Test-first workflow, coverage floors, and Conventional Commits.
+- [Security & Privacy](SECURITY.md): Zero credentials in Git, `input.env` secret injection, redacted reports, opt-in failure screenshots.
+
+## Non-Negotiable Invariants
+- **WeChat Mini Program only**: Never claim or add untested cross-platform support.
+- **Read/write separation**: Only read assertions and element lookup poll (`WEAPP_POLL_MS`). Mutations (`open`, `push`, `tab`, `back`, `tap`, `input`, `mockWx`, `restoreWx`) execute at most once and never retry.
+- **Unique targeting by default**: `tap` and `input` fail immediately with `AmbiguousTarget` (+ `matchedCount`) when >1 element matches, unless `target.nth` (0-based integer) is explicitly declared.
+- **Clean session teardown**: `withSession` runs `restoreAllWx()` then `disconnect()` on every exit path.
+- **Zero PII in reports**: Never serialize input values, query parameter values, rendered page text, or raw SDK errors into `summary.json`, `junit.xml`, or logs.
+- **Honest evidence separation**: Always distinguish offline `headless` demo passes from WeChat DevTools simulator and physical phone results. Never mark `<web-view>` H5 internals or native system dialogs as covered.

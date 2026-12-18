@@ -1,0 +1,186 @@
+# autoe2e — Complete AI Engineering Reference (llms-full.txt)
+
+> **Scope**: Exclusively for **WeChat Mini Programs** (微信小程序专用), built on `@weapp-vite/miniprogram-automator`. Other mini-program platforms have NOT been tested and are intentionally unsupported.
+> **Website**: https://open-onion.github.io/autoe2e-website/
+> **Repository**: https://github.com/open-onion/autoe2e
+> **Runtime**: Node.js `^24.22.1 || >=26.12.1` (pinned `24.24.0`), pnpm `10.34.5`, TypeScript `7.x` with native type-stripping (`erasableSyntaxOnly: true`).
+
+---
+
+## 1. Architecture & Strict Dependency Direction
+
+Production code enforces strict unidirectional dependencies and zero circular imports:
+
+```text
+scripts/*.ts           -> Thin CLI entrypoints (exit code 2 on uncaught invocation error)
+src/cli.ts             -> Orchestrates select(), requiredEnvVars(), withSession(), replay(), persist(), --json
+src/doctor.ts          -> Preflight checks via injectable DoctorProbes (no SDK import)
+src/inspect.ts         -> Read-only WeChat page inspector via withSession() + Driver (no SDK import)
+src/config.ts          -> Zod validation for CLI args & WEAPP_* env vars -> immutable Settings
+src/report.ts          -> Atomic report dir creation, sanitized summary.json (schemaVersion: 2) & junit.xml
+src/wechat/session.ts  -> SOLE production file importing @weapp-vite/miniprogram-automator; manages connect, launch, remote pairing, restoreAllWx(), disconnect()
+src/wechat/adapter.ts  -> Validates all dynamic SDK values as unknown; tracks active mockWx methods for auto-restore
+src/core/replay.ts     -> Serial multi-iteration scheduler; stops on first failure; records sanitized Failure metadata
+src/core/execute.ts    -> Single-step interpreter; read polling vs single-shot mutations; env input resolution
+src/core/deadline.ts   -> AbortController-backed bounded() & until()
+src/core/scenario.ts   -> Pure TypeScript Scenario/Step/Locator types, preflight select(), requiredEnvVars()
+src/core/driver.ts     -> Narrow ports: ElementHandle, PageHandle, Driver, Session
+scenarios/*.ts         -> Pure static scenario declarations (types-only import from src/core/scenario.ts)
+```
+
+---
+
+## 2. Complete TypeScript Scenario Contract (`src/core/scenario.ts`)
+
+```ts
+export type Route = `/${string}`
+
+export interface Locator {
+  readonly selector: string
+  readonly text?: string
+  /** 'exact' (default) matches full normalized innerText; 'includes' matches substring. Requires text. */
+  readonly match?: 'exact' | 'includes'
+  /** Explicit 0-based index for dynamic lists/forms. Omitted enforces strict uniqueness (AmbiguousTarget on >1). Forbidden on count steps. */
+  readonly nth?: number
+}
+
+export type InputStep =
+  | { readonly kind: 'input'; readonly target: Locator; readonly value: string; readonly env?: never }
+  | { readonly kind: 'input'; readonly target: Locator; readonly env: string; readonly value?: never }
+
+export type CountStep = {
+  readonly kind: 'count'
+  readonly target: Locator
+  readonly equals?: number
+  readonly min?: number
+  readonly max?: number
+}
+
+export type Step =
+  | { readonly kind: 'open' | 'push' | 'tab'; readonly url: Route }
+  | { readonly kind: 'back' }
+  | { readonly kind: 'route'; readonly path: Route; readonly query?: Readonly<Record<string, string>> }
+  | { readonly kind: 'notRoute'; readonly path: Route }
+  | { readonly kind: 'contains'; readonly text: string }
+  | { readonly kind: 'excludes'; readonly text: string }
+  | CountStep
+  | { readonly kind: 'tap'; readonly target: Locator }
+  | InputStep
+  | { readonly kind: 'mockWx'; readonly method: string; readonly result: unknown }
+  | { readonly kind: 'restoreWx'; readonly method: string }
+
+export interface Scenario {
+  readonly id: string            // /^[a-z][a-z0-9.-]*$/, globally unique
+  readonly title: string         // non-empty
+  readonly tags: readonly string[] // non-empty array of non-empty strings
+  readonly steps: readonly [Step, ...Step[]] // MUST end with contains | excludes | route | notRoute | count
+}
+```
+
+### Static Validation Rules (`select()`)
+- `id`: must match `/^[a-z][a-z0-9.-]*$/` and be globally unique across `catalog`.
+- Last step MUST be an assertion: `contains`, `excludes`, `route`, `notRoute`, or `count`.
+- `Locator`: `selector.trim()` non-empty; if `text` is set, `text.trim()` non-empty; `match` requires `text`; `nth` must be a non-negative safe integer and is forbidden on `count`.
+- `count`: must set `equals` OR at least one of `min`/`max` (cannot combine `equals` with `min`/`max`; `min <= max`; all non-negative safe integers).
+- `route` / `notRoute`: `path` must NOT contain `?` (use `query` object on `route`).
+- `tab`: `url` must NOT contain `?`.
+- `input.env`: must match `/^[A-Z][A-Z0-9_]*$/`. Missing env vars fail fast with exit code `2` before connecting to DevTools.
+- `mockWx` / `restoreWx`: `method` must match `/^[a-zA-Z][a-zA-Z0-9_]*$/`.
+
+---
+
+## 3. CLI Commands & JSON Contracts
+
+Always use `pnpm --silent <cmd> ... --json` when parsing stdout in scripts or AI agents (Node's `.env not found` notice goes to stderr, leaving stdout as one pure JSON object).
+
+| Command | Purpose | Exit Codes |
+|---|---|---|
+| `pnpm check` | Offline full gate: `typecheck` + `lint` + `format:check` + `test:coverage` + `demo` | `0` / non-zero |
+| `pnpm --silent preflight --json [--strict] [--mode connect\|launch]` | Checks `node`, `config`, `catalog`, `devtools-cli`, and `target` (loopback TCP probe or `project.config.json` + `touristappid` check) | `0` ready, `2` fail (or warn with `--strict`) |
+| `pnpm --silent inspect --json [--url /pages/...] [--selector "button,input,text"] [--include-text] [--mode connect\|launch\|headless] [--project <dir>]` | Read-only live page probe returning `path`, `queryKeys`, `webViewCount`, `elements[{ selector, total, samples[{ text, count }] }]` | `0` ok, `2` error |
+| `pnpm --silent scenarios --json [--tag <tag>] [--case <id>]` | Lists selected scenarios, step counts, and `requiredEnv` without connecting | `0` ok, `2` error |
+| `pnpm demo` | Runs bundled native WeChat `examples/counter` 2x via SDK `headless` runtime | `0` / `1` / `2` |
+| `pnpm --silent demo:prepare` | Copies `examples/counter` to untracked `reports/demo-*` with local `WEAPP_DEMO_APPID` for real IDE testing | `0` / `2` |
+| `pnpm --silent test:simulator [--case <id>] [--tag <tag>] [--repeat N] [--mode connect\|launch] [--json]` | Drives WeChat DevTools simulator (default tag: `smoke`, repeat: `1`) | `0` pass, `1` step fail, `2` infra/config |
+| `pnpm test:remote [--tag <tag>] [--repeat N]` | Prints WeChat QR code once; executes all selected cases & repeats on physical phone | `0` / `1` / `2` |
+| `pnpm test:remote:auto [--tag <tag>]` | Requests automatic mobile debugging (device/account dependent) | `0` / `1` / `2` |
+
+### `summary.json` Schema (v2)
+```json
+{
+  "schemaVersion": 2,
+  "tool": "autoe2e",
+  "platform": "wechat",
+  "device": "simulator | remote | remote-auto | headless",
+  "planned": 2,
+  "passed": 1,
+  "failed": 1,
+  "durationMs": 420,
+  "attempts": [
+    {
+      "id": "example.case",
+      "iteration": 1,
+      "durationMs": 210,
+      "completed": 3,
+      "failure": {
+        "stepIndex": 4,
+        "step": "tap",
+        "reason": "ambiguous | timeout | driver",
+        "selector": "button",
+        "observedPath": "pages/home/index",
+        "matchedCount": 3
+      }
+    }
+  ],
+  "problem": "connect | pair | disconnect | run",
+  "screenshot": "failure.png | unavailable"
+}
+```
+
+---
+
+## 4. Environment Variables (`.env`, Never Committed)
+
+Precedence: CLI flags > process env > `.env` > defaults in `src/config.ts`.
+- `WEAPP_MODE`: `connect` (default) | `launch`
+- `WEAPP_ENDPOINT`: `ws://127.0.0.1:9420` (loopback only: `127.0.0.1`, `localhost`, `[::1]`, explicit port, no credentials/path/query)
+- `WEAPP_PROJECT_PATH`: required in `launch` mode (directory containing compiled `project.config.json`)
+- `WEAPP_CLI_PATH`: optional explicit path to WeChat DevTools `cli` / `cli.bat`
+- `WEAPP_CONNECT_MS`: `60000` (`100..300000`)
+- `WEAPP_REMOTE_MS`: `180000` (`100..600000`)
+- `WEAPP_STEP_MS`: `15000` (`50..300000`)
+- `WEAPP_POLL_MS`: `200` (`10..10000`, must be `< WEAPP_STEP_MS`)
+- `WEAPP_SCREENSHOTS`: `off` (default) | `failure`
+- `WEAPP_DEMO_APPID`: optional test AppID used ONLY by `pnpm demo:prepare`
+
+---
+
+## 5. Battle-Tested WeChat DevTools & Taro Pitfalls
+
+1. **Modern DevTools rejects `touristappid`**: Keep `examples/counter/project.config.json` anonymous for headless/public git, and use `pnpm demo:prepare` with local `WEAPP_DEMO_APPID` for DevTools IDE runs.
+2. **Root text queries on DevTools / Taro**: `page.$('page')` can return `null`. Adapter tries `['page', 'body', '*']`. For multi-root pages (fixed bars, portals, modals), assert targeted nodes via `count` rather than relying solely on `contains`.
+3. **~10s latency on `back` -> `reLaunch`**: Always assert `route` + page content after `back` before issuing another `open`/`reLaunch`. Default `WEAPP_STEP_MS=15000` absorbs this safely.
+4. **Native `wx.showModal` blocks WXML taps**: Use `{ kind: 'mockWx', method: 'showModal', result: { confirm: true, cancel: false } }` before triggering logout/delete/confirm buttons. `withSession` auto-restores all mocked methods on teardown. Not available in `headless` runtime.
+5. **Dynamic lists & ID-less forms**: Keep strict unique matching by default; opt in explicitly via `nth` (0-based) and `match: 'includes'`, and assert dynamic list lengths with `count({ target, min: 1 })`.
+6. **Clickable wrapper vs inner `<text>`**: Check whether `bindtap` lives on outer `view` or `button` using `pnpm inspect`, and always follow `tap` with a concrete state assertion.
+7. **Prevent false-positive negative assertions**: Always wait for a positive page-ready marker (`route` + heading `contains`) before asserting `excludes` or `count(..., equals: 0)`.
+8. **Hard runtime boundaries**: `<web-view>` H5 internals, native `wx.chooseMedia`/OCR pickers, and native fullscreen video cannot be driven via WXML. Verify route, query params, and `count({ selector: 'web-view' }, min: 1)` and document the boundary honestly.
+
+---
+
+## 6. Branch Isolation Model (Public Scaffold vs Private Business Repo)
+
+- Public `open-onion/autoe2e` `main` branch contains ONLY the universal scaffold, `examples/counter`, and generic documentation.
+- Downstream business E2E repositories maintain a `scaffold` branch tracking `open-onion/autoe2e` `main`, and a separate private business branch (e.g., `main` or `biz/<app>`) with `git config branch.<biz>.pushRemote DO_NOT_PUSH_BUSINESS_BRANCH_TO_PUBLIC`.
+- Fix generic scaffold issues on `scaffold` first, verify with `pnpm format && pnpm check && git diff --check`, then merge ONE-WAY (`scaffold -> business`). NEVER merge private business files back into `scaffold` or push a business branch to `open-onion/autoe2e`.
+
+---
+
+## 7. AI Agent Authoring Checklist
+
+1. Run `pnpm --silent preflight --json` first to verify environment and endpoint state.
+2. Run `pnpm --silent inspect --url /pages/... --json` before writing selectors — do not create temporary probe scripts.
+3. Put credentials in `.env` and reference them with `{ kind: 'input', target, env: 'WEAPP_...' }`.
+4. Never modify business mini-program source code to make E2E pass unless fixing a verified bug in the app repo separately.
+5. Run `pnpm format && pnpm check && git diff --check` after every edit; maintain `>=95%` lines/stmts/funcs and `>=92%` branches on `src/`.
+6. Report offline `headless`, DevTools `simulator`, and physical phone `remote` results separately and explicitly list untested boundaries.

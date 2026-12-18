@@ -1,0 +1,31 @@
+{
+  "name": "autoe2e-website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Official AI-first product website for autoe2e — WeChat Mini Program E2E regression & replay starter",
+  "homepage": "https://open-onion.github.io/autoe2e-website/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/open-onion/autoe2e-website.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.4"
+  },
+  "engines": {
+    "node": "^24.22.1 || >=26.12.1"
+  },
+  "volta": {
+    "node": "24.24.0",
+    "pnpm": "10.34.5"
+  },
+  "packageManager": "pnpm@10.34.5"
+}
